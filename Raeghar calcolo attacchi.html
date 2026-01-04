@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Simulazione Attacchi</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 16px; }
+    .card { border: 1px solid #ddd; border-radius: 12px; padding: 12px; margin: 12px 0; }
+    label { display:block; margin: 10px 0 6px; font-weight: 650; }
+    input { width: 100%; padding: 10px; font-size: 16px; }
+    button { width: 100%; padding: 14px; font-size: 18px; border-radius: 12px; border: 0; background:#111; color:#fff; margin-top: 12px; cursor:pointer; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { border-bottom: 1px solid #eee; padding: 8px; text-align: left; }
+    .hit { font-weight: 800; }
+    .crit { font-weight: 900; }
+    #status { margin-top: 10px; font-weight: 700; }
+  </style>
+</head>
+
+<body>
+  <h2>Simulazione attacchi</h2>
+
+  <div class="card">
+    <label>AC del nemico</label>
+    <input id="ac" type="number" value="20" min="1">
+
+    <label>Numero di attacchi (5–7)</label>
+    <input id="nAtt" type="number" value="5" min="5" max="7">
+
+    <label>Power Attack</label>
+    <input id="pa" type="number" value="6" min="0">
+
+    <button type="button" onclick="tiraAttacchi()">Tira attacchi</button>
+    <div id="status">Pronto.</div>
+  </div>
+
+  <div class="card">
+    <h3>Danni totali: <span id="totDmg">0</span></h3>
+  </div>
+
+  <div class="card">
+    <table>
+      <thead>
+        <tr>
+          <th>#</th><th>Attacco</th><th>d20</th><th>Bonus</th><th>TxC</th><th>Esito</th><th>Dadi</th><th>Danni</th>
+        </tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+
+<script>
+  // ===== DATI COME IL TUO FOGLIO =====
+  // Bonus TxC: 16 (tutti) e Morso a 11 (-5)
+  // Danni: Artigli/Vel/Heroic: 2..10 + 9 + PA
+  //        Morso:              1..14 + 5 + PA
+  //        Ali:                1..14 + 9 + PA
+  // Critico: se d20=20 raddoppia SOLO i dadi (quindi si tirano 2 volte i dadi)
+  var ATTACKS = [
+    { name: "Artiglio",              toHit: 16, diceMin: 2,  diceMax: 10, flat: 9 },
+    { name: "Artiglio",              toHit: 16, diceMin: 2,  diceMax: 10, flat: 9 },
+    { name: "Morso (-5)",            toHit: 11, diceMin: 1,  diceMax: 14, flat: 5 },
+    { name: "Ali",                   toHit: 16, diceMin: 1,  diceMax: 14, flat: 9 },
+    { name: "Ali",                   toHit: 16, diceMin: 1,  diceMax: 14, flat: 9 },
+    { name: "Artiglio vel",          toHit: 16, diceMin: 2,  diceMax: 10, flat: 9 },
+    { name: "Artiglio heroic surge", toHit: 16, diceMin: 2,  diceMax: 10, flat: 9 }
+  ];
+
+  function setStatus(msg, color) {
+    var s = document.getElementById("status");
+    s.textContent = msg;
+    s.style.color = color || "#000";
+  }
+
+  function randBetween(min, max) {
+    return Math.floor(Math.random() * (max - min + 1)) + min;
+  }
+
+  function isHit(d20, totalToHit, ac) {
+    if (d20 === 1) return false;
+    if (d20 === 20) return true; // 20 auto-hit (e qui lo trattiamo anche come critico)
+    return totalToHit >= ac;
+  }
+
+  // Rende la funzione globale, così onclick la trova sempre
+  window.tiraAttacchi = function () {
+    try {
+      var ac = parseInt(document.getElementById("ac").value, 10);
+      var nAtt = parseInt(document.getElementById("nAtt").value, 10);
+      var pa = parseInt(document.getElementById("pa").value, 10);
+
+      if (!isFinite(ac) || !isFinite(nAtt) || !isFinite(pa)) {
+        setStatus("ERRORE: inserisci numeri validi.", "#c00");
+        return;
+      }
+
+      var rows = document.getElementById("rows");
+      rows.innerHTML = "";
+
+      var totalDamage = 0;
+
+      for (var i = 0; i < nAtt; i++) {
+        var atk = ATTACKS[i];
+        if (!atk) break;
+
+        var d20 = randBetween(1, 20);
+        var bonusAfterPA = atk.toHit - pa;
+        var totalToHit = d20 + bonusAfterPA;
+
+        var crit = (d20 === 20);
+        var hit = isHit(d20, totalToHit, ac);
+
+        var diceText = "-";
+        var dmgText = "-";
+
+        if (hit) {
+          var dice1 = randBetween(atk.diceMin, atk.diceMax);
+          var dice2 = crit ? randBetween(atk.diceMin, atk.diceMax) : 0; // raddoppio SOLO dadi
+          var diceSum = dice1 + dice2;
+
+          var dmg = diceSum + atk.flat + pa;
+          totalDamage += dmg;
+
+          diceText = crit ? (dice1 + " + " + dice2) : String(dice1);
+          dmgText = String(dmg);
+        }
+
+        var tr = document.createElement("tr");
+        tr.innerHTML =
+          "<td>" + (i + 1) + "</td>" +
+          "<td>" + atk.name + "</td>" +
+          "<td>" + d20 + "</td>" +
+          "<td>" + (bonusAfterPA >= 0 ? "+" : "") + bonusAfterPA + "</td>" +
+          "<td>" + totalToHit + "</td>" +
+          "<td class='" + (crit ? "crit" : (hit ? "hit" : "")) + "'>" +
+            (crit ? "CRITICO" : (hit ? "COLPITO" : "MANCATO")) +
+          "</td>" +
+          "<td>" + diceText + "</td>" +
+          "<td>" + dmgText + "</td>";
+
+        rows.appendChild(tr);
+      }
+
+      document.getElementById("totDmg").textContent = String(totalDamage);
+      setStatus("OK ✅", "#0a7");
+    } catch (e) {
+      setStatus("ERRORE JS: " + (e && e.message ? e.message : String(e)), "#c00");
+    }
+  };
+</script>
+
+</body>
+</html>
